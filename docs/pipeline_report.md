@@ -1,0 +1,3 @@
+# Preprocessing Pipeline (Person 2)
+
+The preprocessing steps (median imputation and standard scaling for numeric features; most-frequent imputation and one-hot encoding for categorical features) are placed inside a scikit-learn Pipeline together with the classifier, under the step names `prep` and `model`. During 5-fold stratified cross-validation, the imputers and the scaler are fitted only on the training part of each fold and then applied to the validation part. Validation rows therefore never contribute to the statistics used by the transformations, which prevents data leakage. The test set is not used at this stage and is evaluated once at the end.

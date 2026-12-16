@@ -1,0 +1,38 @@
+{
+  "threshold_frp": 10.295,
+  "n_train": 9515,
+  "n_test": 2379,
+  "baseline_cv_f1": {
+    "dummy": 0.2427,
+    "logreg": 0.3452
+  },
+  "best_params": {
+    "model__n_estimators": 200,
+    "model__min_samples_leaf": 1,
+    "model__max_depth": null,
+    "model__class_weight": null
+  },
+  "best_cv_f1": 0.7064,
+  "test_f1": 0.7397,
+  "test_roc_auc": 0.9182,
+  "confusion_matrix": [
+    [
+      1643,
+      136
+    ],
+    [
+      168,
+      432
+    ]
+  ],
+  "permutation_importance": {
+    "latitude": 0.2741,
+    "longitude": 0.2145,
+    "scan": 0.1342,
+    "track": 0.1267,
+    "month": 0.0,
+    "hour": 0.1434,
+    "daynight": 0.1315,
+    "confidence_class": 0.0399
+  }
+}
