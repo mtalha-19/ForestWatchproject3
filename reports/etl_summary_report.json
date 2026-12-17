@@ -1,0 +1,32 @@
+{
+    "database_summary": {
+        "total_forest_loss_records": 24,
+        "total_fire_alerts_records": 12394
+    },
+    "ingestion_logs": [
+        {
+            "source_file": "gfw_gadm__tcl__iso_change_AUS_20261017T170351Z.json",
+            "records_processed": 5,
+            "records_failed": 19,
+            "status": "PARTIAL"
+        },
+        {
+            "source_file": "firms_VIIRS_SNPP_NRT_20261017T154113Z.csv",
+            "records_processed": 0,
+            "records_failed": 0,
+            "status": "FAILED"
+        },
+        {
+            "source_file": "gfw_gadm__tcl__iso_change_AUS_20261017T170351Z.json",
+            "records_processed": 24,
+            "records_failed": 0,
+            "status": "SUCCESS"
+        },
+        {
+            "source_file": "firms_VIIRS_SNPP_NRT_20261017T154113Z.csv",
+            "records_processed": 11894,
+            "records_failed": 0,
+            "status": "SUCCESS"
+        }
+    ]
+}
