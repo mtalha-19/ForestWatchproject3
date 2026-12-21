@@ -1,0 +1,58 @@
+{
+  "n_features": 11,
+  "hidden_sizes": [
+    64,
+    64
+  ],
+  "dropout": 0.4744427686266666,
+  "threshold": 0.5,
+  "best_params": {
+    "n_layers": 2,
+    "hidden_size": 64,
+    "dropout": 0.4744427686266666,
+    "lr": 0.00853618986286683,
+    "weight_decay": 0.001101505679026963,
+    "batch_size": 256,
+    "use_pos_weight": true
+  },
+  "best_epoch": 2,
+  "best_val_f1": 0.5648535564853556,
+  "best_val_auc": 0.8187197093273189,
+  "val_metrics": {
+    "f1": 0.5648535564853556,
+    "roc_auc": 0.8187197093273189,
+    "precision": 0.42275574112734865,
+    "recall": 0.8508403361344538,
+    "accuracy": 0.6720966894377299,
+    "confusion_matrix": [
+      [
+        874,
+        553
+      ],
+      [
+        71,
+        405
+      ]
+    ]
+  },
+  "test_metrics": {
+    "f1": 0.5815923207227555,
+    "roc_auc": 0.8191755667978264,
+    "precision": 0.43979504696840305,
+    "recall": 0.8583333333333333,
+    "accuracy": 0.6885245901639344,
+    "confusion_matrix": [
+      [
+        1123,
+        656
+      ],
+      [
+        85,
+        515
+      ]
+    ]
+  },
+  "threshold_frp": 10.295,
+  "rf_test_f1": 0.7397,
+  "rf_test_roc_auc": 0.9182
+}

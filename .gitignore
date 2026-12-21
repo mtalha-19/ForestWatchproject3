@@ -24,3 +24,8 @@ scripts/gfw/
 scripts/firms_*
 scripts/gfw_*
 ForestWatch_submission.zip
+
+# MLflow tracking files
+mlflow.db
+mlruns/
+mlartifacts/
