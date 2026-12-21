@@ -1,5 +1,5 @@
 
-"""Model tab for ForestWatch dashboard."""
+"""Model tab for ForestWatch dashboard: Random Forest and MLP."""
 
 import json
 from pathlib import Path
@@ -8,22 +8,41 @@ import joblib
 import pandas as pd
 import streamlit as st
 
+from src.dl.predictor import load_numpy_predictor
+
 
 BASE_DIR = Path(__file__).resolve().parents[2]
-MODEL_PATH = BASE_DIR / "models" / "best_model.joblib"
-METRICS_PATH = BASE_DIR / "models" / "metrics.json"
+
+RF_MODEL_PATH = BASE_DIR / "models" / "best_model.joblib"
+RF_METRICS_PATH = BASE_DIR / "models" / "metrics.json"
+
+MLP_DIR = BASE_DIR / "models" / "dl"
+MLP_CONFIG_PATH = MLP_DIR / "config.json"
 
 
 @st.cache_resource
-def load_model():
-    """Load the saved machine-learning pipeline once."""
-    return joblib.load(MODEL_PATH)
+def load_rf_model():
+    """Load the saved Random Forest pipeline."""
+    return joblib.load(RF_MODEL_PATH)
 
 
 @st.cache_data
-def load_metrics():
-    """Load saved model evaluation metrics."""
-    with open(METRICS_PATH, "r", encoding="utf-8") as file:
+def load_rf_metrics():
+    """Load Random Forest evaluation metrics."""
+    with open(RF_METRICS_PATH, "r", encoding="utf-8") as file:
+        return json.load(file)
+
+
+@st.cache_resource
+def load_mlp_model():
+    """Load the saved MLP predictor using NumPy inference."""
+    return load_numpy_predictor(folder=MLP_DIR)
+
+
+@st.cache_data
+def load_mlp_config():
+    """Load MLP configuration and evaluation metrics."""
+    with open(MLP_CONFIG_PATH, "r", encoding="utf-8") as file:
         return json.load(file)
 
 
@@ -32,53 +51,94 @@ def render_model_tab():
 
     st.header("Fire Intensity Prediction")
     st.write(
-        "Use the saved machine-learning model to estimate whether "
-        "a satellite fire detection belongs to the high-intensity class."
+        "Compare Random Forest and Multi-Layer Perceptron models "
+        "for predicting high-intensity satellite fire detections."
     )
 
-    if not MODEL_PATH.exists():
-        st.error("Model file not found: models/best_model.joblib")
-        return
+    model_choice = st.selectbox(
+        "Select Prediction Model",
+        ["Random Forest", "MLP (Deep Learning)"],
+    )
 
-    if not METRICS_PATH.exists():
-        st.error("Model metrics file not found: models/metrics.json")
-        return
-
+    # Load the selected model and its evaluation metrics.
     try:
-        model = load_model()
-        metrics = load_metrics()
+        if model_choice == "Random Forest":
+
+            if not RF_MODEL_PATH.exists():
+                st.error("Random Forest model file not found.")
+                return
+
+            if not RF_METRICS_PATH.exists():
+                st.error("Random Forest metrics file not found.")
+                return
+
+            model = load_rf_model()
+            metrics = load_rf_metrics()
+
+            performance = {
+                "Baseline F1": metrics["baseline_cv_f1"]["dummy"],
+                "Best CV F1": metrics["best_cv_f1"],
+                "Test F1": metrics["test_f1"],
+                "Test ROC-AUC": metrics["test_roc_auc"],
+            }
+
+            matrix = metrics["confusion_matrix"]
+
+        else:
+
+            required_files = [
+                MLP_CONFIG_PATH,
+                MLP_DIR / "preprocessor.joblib",
+                MLP_DIR / "weights.npz",
+            ]
+
+            if not all(path.exists() for path in required_files):
+                st.error("One or more MLP model files are missing.")
+                return
+
+            model = load_mlp_model()
+            config = load_mlp_config()
+            metrics = config["test_metrics"]
+
+            performance = {
+                "Validation F1": config["val_metrics"]["f1"],
+                "Test F1": metrics["f1"],
+                "Test ROC-AUC": metrics["roc_auc"],
+                "Test Recall": metrics["recall"],
+            }
+
+            matrix = metrics["confusion_matrix"]
+
     except Exception as exc:
-        st.error(f"Could not load the model or its metrics: {exc}")
+        st.error(f"Could not load the selected model: {exc}")
         return
 
-    st.subheader("Model Performance")
+    # Model performance.
+    st.subheader(f"{model_choice} Performance")
 
-    baseline = metrics["baseline_cv_f1"]["dummy"]
-    best_cv = metrics["best_cv_f1"]
-    test_f1 = metrics["test_f1"]
-    roc_auc = metrics["test_roc_auc"]
+    columns = st.columns(4)
 
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Baseline F1", f"{baseline:.4f}")
-    c2.metric("Best CV F1", f"{best_cv:.4f}")
-    c3.metric("Test F1", f"{test_f1:.4f}")
-    c4.metric("Test ROC-AUC", f"{roc_auc:.4f}")
+    for column, (label, value) in zip(columns, performance.items()):
+        column.metric(label, f"{value:.4f}")
 
+    # Confusion matrix.
     st.subheader("Confusion Matrix")
 
-    matrix = metrics["confusion_matrix"]
     matrix_df = pd.DataFrame(
         matrix,
         index=["Actual: Not High", "Actual: High"],
         columns=["Predicted: Not High", "Predicted: High"],
     )
+
     st.dataframe(matrix_df, use_container_width=True)
 
+    # Prediction form.
     st.divider()
     st.subheader("Try a Prediction")
     st.write("Enter the details of a satellite fire detection.")
 
     with st.form("fire_prediction_form"):
+
         col1, col2 = st.columns(2)
 
         with col1:
@@ -89,6 +149,7 @@ def render_model_tab():
                 value=-25.0,
                 step=0.01,
             )
+
             longitude = st.number_input(
                 "Longitude",
                 min_value=112.0,
@@ -96,6 +157,7 @@ def render_model_tab():
                 value=134.0,
                 step=0.01,
             )
+
             scan = st.number_input(
                 "Scan",
                 min_value=0.0,
@@ -103,6 +165,7 @@ def render_model_tab():
                 value=0.4,
                 step=0.01,
             )
+
             track = st.number_input(
                 "Track",
                 min_value=0.0,
@@ -114,7 +177,9 @@ def render_model_tab():
         with col2:
             month = st.selectbox("Month", list(range(1, 13)), index=0)
             hour = st.selectbox("Hour (UTC)", list(range(24)), index=12)
+
             daynight = st.selectbox("Day/Night", ["D", "N"])
+
             confidence_class = st.selectbox(
                 "Confidence Class",
                 ["low", "nominal", "high"],
@@ -126,6 +191,7 @@ def render_model_tab():
         )
 
     if submitted:
+
         input_data = pd.DataFrame(
             [{
                 "latitude": latitude,
@@ -144,20 +210,25 @@ def render_model_tab():
             prediction = int(model.predict(input_data)[0])
 
             st.subheader("Prediction Result")
+
             st.metric(
                 "High-Intensity Probability",
                 f"{probability * 100:.2f}%",
             )
 
             if prediction == 1:
-                st.warning("The model predicts HIGH intensity.")
+                st.warning(
+                    f"{model_choice} predicts HIGH intensity."
+                )
             else:
-                st.success("The model predicts NOT HIGH intensity.")
+                st.success(
+                    f"{model_choice} predicts NOT HIGH intensity."
+                )
 
         except Exception as exc:
             st.error(f"Prediction failed: {exc}")
 
     st.caption(
-        "Limitation: This prediction estimates the intensity class of a "
-        "satellite detection. It does not confirm an actual wildfire."
+        "Limitation: This prediction estimates the intensity class "
+        "of a satellite detection. It does not confirm an actual wildfire."
     )
