@@ -1,13 +1,11 @@
 """Packaging of the trained model so the app can call predict_proba(DataFrame)."""
+from __future__ import annotations
+
 import json
 from pathlib import Path
 
 import joblib
 import numpy as np
-import torch
-
-from src.dl.model import FireMLP
-
 MODEL_DIR = Path("models/dl")
 
 
@@ -25,6 +23,8 @@ class TorchFirePredictor:
         return a.astype(np.float32)
 
     def predict_proba(self, X) -> np.ndarray:
+        import torch
+
         with torch.no_grad():
             p = torch.sigmoid(self.model(torch.as_tensor(self._features(X)))).numpy()
         return np.column_stack([1 - p, p])
@@ -57,6 +57,8 @@ class NumpyFirePredictor:
 
 def save_predictor(predictor: TorchFirePredictor, folder=MODEL_DIR, extra: dict | None = None) -> Path:
     """Write fire_mlp.pt, config.json, preprocessor.joblib and weights.npz into folder."""
+    import torch
+
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     model = predictor.model
@@ -74,6 +76,10 @@ def save_predictor(predictor: TorchFirePredictor, folder=MODEL_DIR, extra: dict 
 
 
 def load_predictor(folder=MODEL_DIR) -> TorchFirePredictor:
+    import torch
+
+    from src.dl.model import FireMLP
+
     folder = Path(folder)
     config = json.loads((folder / "config.json").read_text())
     model = FireMLP(config["n_features"], config["hidden_sizes"], config["dropout"])
