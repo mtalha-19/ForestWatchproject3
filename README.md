@@ -1,10 +1,12 @@
 # ForestWatch
 
-ForestWatch is an interactive dashboard that shows satellite fire detections (NASA FIRMS) and annual tree cover loss (Global Forest Watch) for Australia. It is built for learning and awareness. It is an analytical tool, not an official reporting system.
+ForestWatch is an interactive dashboard that shows satellite fire detections (NASA FIRMS) and annual tree cover loss (Global Forest Watch) for Australia. It also includes two machine-learning models that estimate whether a fire detection belongs to the high-intensity class. It is built for learning and awareness. It is an analytical tool, not an official reporting system.
+
+**Live demo:** [add the Streamlit URL here after deployment]
 
 ## 1. Overview
 
-The system loads two public data sources into a PostgreSQL database hosted on Supabase and displays them through a Streamlit dashboard with six tabs:
+The system loads two public data sources into a PostgreSQL database hosted on Neon and displays them through a Streamlit dashboard with six tabs:
 
 - Overview
 - Fire activity
@@ -13,144 +15,188 @@ The system loads two public data sources into a PostgreSQL database hosted on Su
 - Methodology and limits
 - Model
 
-The Model tab uses a saved machine-learning pipeline to estimate whether a satellite fire detection belongs to the high-intensity class.
+The Model tab compares a Random Forest and a neural network (MLP) trained on the same fire detections, and lets you test a single detection.
 
 ## 2. Current data
 
 - **Fire detections:** VIIRS SNPP NRT, 13 to 17 October 2026, 11,894 rows.
 - **Forest loss:** Annual tree cover loss for Australia, 24 records.
 
-## 3. Setup
+## 3. Project structure
+
+- `app.py`: Main Streamlit dashboard
+- `src/config.py`: Reads database settings from environment variables
+- `src/database/`: Database connection and read-only queries
+- `src/visualization/`: Chart helpers
+- `src/ml/`: ML data preparation, Random Forest pipeline, training and Model tab
+- `src/dl/`: PyTorch MLP: data, model, training, Optuna tuning, prediction
+- `models/`: Saved models and evaluation metrics
+- `scripts/`: ETL pipeline and database helper scripts
+- `sql/`: Database schema
+- `tests/`: Automated tests
+- `docs/`: Problem definitions and user manual
+- `notebooks/`: Exploratory analysis and experiments
+- `reports/`: ETL summary and MLflow report figures
+
+Raw and processed data files are not stored in Git.
+
+## 4. Setup
 
 1. Clone the repository:
 
-   `git clone https://github.com/Forestwatch-team/Forestwatch.git`
+   ```
+   git clone https://github.com/mtalha-19/ForestWatchproject3.git
+   cd ForestWatchproject3
+   ```
 
-2. Install dependencies (Python 3.12 or newer):
+2. Create and activate a virtual environment (Python 3.12 or newer):
 
-   `python -m pip install -r requirements.txt`
+   ```
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1      # Windows PowerShell
+   source .venv/bin/activate         # macOS / Linux
+   ```
 
-3. Create a file named `.env` in the project root with these five settings:
+3. Install the dependencies:
 
-   - `DB_HOST`
-   - `DB_PORT`
-   - `DB_NAME`
-   - `DB_USER`
-   - `DB_PASSWORD`
+   ```
+   python -m pip install -r requirements.txt -r requirements-dev.txt
+   ```
 
-   Ask the team for the database connection values. Never commit this file.
+   The deep-learning and MLflow parts also need `torch`, `mlflow` and `optuna`. These are not in `requirements.txt`, because the deployed dashboard does not need them.
 
-## 4. How to run
+4. Create a file named `.env` in the project root. It is ignored by Git and must never be committed:
 
+   ```
+   DB_HOST=your-neon-host.neon.tech
+   DB_PORT=5432
+   DB_NAME=neondb
+   DB_USER=your-user
+   DB_PASSWORD=your-password
+   PGSSLMODE=require
+   ```
+
+   Get the values from the Neon dashboard (**Connect**, pooled connection). Ask the team for the values if you are joining an existing database.
+
+## 5. How to run
+
+- **Check the database connection:** `python -m scripts.check_db`
 - **Dashboard:** `python -m streamlit run app.py`
 - **Automated tests:** `python -m pytest -v`
-- **Train the ML model:** `python -m src.ml.train`
-- **Data pipeline (team members only):** `python scripts/etl_pipeline.py`
+- **Train the Random Forest:** `python -m src.ml.train`
+- **Train the MLP with Optuna:** `python -m src.dl.run_experiments`
+- **View MLflow runs:** `mlflow server --host 127.0.0.1 --port 5000 --backend-store-uri sqlite:///mlflow.db`, then open http://127.0.0.1:5000. The experiment is `forestwatch-fire-intensity` and the registered model is `forestwatch-fire-mlp`.
+- **Data pipeline (team members only):** `python scripts/etl_pipeline.py`. This needs the FIRMS and Global Forest Watch files in `scripts/`, which are not stored in Git.
 
-The data pipeline requires the relevant data source keys in `.env`.
+**Warning:** `scripts/init_db.py` drops and recreates the tables from `sql/schema.sql`. Run it only on an empty test database, never on the shared database. Running the ETL again on a loaded database can duplicate fire rows.
 
-**Warning:** `scripts/init_db.py` rebuilds the tables from `sql/schema.sql`. Run it only on an empty test database, never on the shared database.
+## 6. Database setup for a new database
 
-## 5. Machine-learning model
+1. Create a free PostgreSQL database on Neon and copy its connection details into `.env` (section 4).
+2. Create the tables on the empty database: `python -m scripts.init_db`
+3. Load the data: `python scripts/etl_pipeline.py`
+4. Check the row counts: `python scripts/verify_db.py`. Expect 24 forest loss rows and 11,894 fire rows for the current data.
 
-The saved model is located at:
+## 7. Machine-learning models
 
-`models/best_model.joblib`
+Both models predict whether a fire detection belongs to the high-intensity class. The target is whether its fire radiative power (FRP) reaches or exceeds the 75th percentile of FRP in the training data (10.295).
 
-The model is a scikit-learn Pipeline saved using Joblib. It uses the following eight features:
+The data is split randomly into 9,515 training rows and 2,379 test rows.
 
-- latitude
-- longitude
-- scan
-- track
-- month
-- hour
-- daynight
-- confidence_class
+### Random Forest (scikit-learn)
 
-The target class is based on whether fire radiative power (FRP) reaches or exceeds the 75th percentile calculated from the training data.
+The saved model is a scikit-learn pipeline at `models/best_model.joblib`. It uses eight features: latitude, longitude, scan, track, month, hour, daynight and confidence class. Hyperparameters were chosen with cross-validation on the training set.
+
+### MLP (PyTorch)
+
+The saved model is in `models/dl/`. It has two hidden layers of 64 units, 11 input features after preprocessing, and is tuned with Optuna on a validation split. Predictions in the app use NumPy, so the deployed dashboard does not need PyTorch. The training runs are logged to MLflow.
 
 ### Model performance
 
-| Metric | Result |
-| :--- | ---: |
-| Baseline CV F1 (Dummy) | 0.2427 |
-| Baseline CV F1 (Logistic Regression) | 0.3452 |
-| Best CV F1 | 0.7064 |
-| Test F1 | 0.7397 |
-| Test ROC-AUC | 0.9182 |
+| Metric | Random Forest | MLP |
+| :--- | ---: | ---: |
+| Baseline CV F1 (Dummy) | 0.2427 | — |
+| Baseline CV F1 (Logistic Regression) | 0.3452 | — |
+| Best CV F1 (training set) | 0.7064 | — |
+| Validation F1 | — | 0.5649 |
+| Test F1 | 0.7397 | 0.5816 |
+| Test ROC-AUC | 0.9182 | 0.8192 |
+| Test precision | — | 0.4398 |
+| Test recall | — | 0.8583 |
 
-The evaluation metrics are stored in `models/metrics.json`.
+The Random Forest is the stronger model on this data. The evaluation metrics are stored in `models/metrics.json` and `models/dl/config.json`.
 
-## 6. Project structure
+## 8. Testing
 
-- `app.py`: Main Streamlit dashboard
-- `src/config.py`: Reads database settings from `.env`
-- `src/database/`: Database connection and read-only queries
-- `src/visualization/`: Chart helpers
-- `src/ml/`: ML data preparation, pipeline, training and Model tab interface
-- `models/`: Saved model and evaluation metrics
-- `scripts/`: ETL pipeline and helper scripts
-- `sql/`: Database schema
-- `tests/`: Automated tests
-- `docs/`: User manual
-- `notebooks/`: Exploratory analysis
-- `data/`: Project data; raw and processed data files are not stored in Git
+The project has 22 automated tests. All 22 pass.
 
-## 7. Data sources and attribution
+The tests cover:
 
-- **Fire detections:** NASA FIRMS (Fire Information for Resource Management System), courtesy of NASA EOSDIS.
-- **Tree cover loss:** Global Forest Watch, based on Hansen et al., University of Maryland.
+- Visualization charts
+- Database-unavailable handling
+- ML data preparation, feature engineering and data splitting
+- ML pipeline fitting and prediction
+- Saved model loading and probability prediction
+- Model metrics availability
+- MLP data, training, saving, loading and NumPy prediction
 
-Please credit both providers when sharing results.
+Run all tests with `python -m pytest -v`. The deep-learning tests need `torch`.
 
-## 8. Limitations
+## 9. Deployment
+
+The dashboard is deployed on Streamlit Community Cloud.
+
+1. Go to share.streamlit.io and create a new app with:
+   - Repository: `mtalha-19/ForestWatchproject3`
+   - Branch: `main`
+   - Main file path: `app.py`
+   - Python version: 3.12
+2. In **Advanced settings → Secrets**, add the same values as the `.env` file:
+
+   ```toml
+   DB_HOST = "your-neon-host.neon.tech"
+   DB_PORT = "5432"
+   DB_NAME = "neondb"
+   DB_USER = "your-user"
+   DB_PASSWORD = "your-password"
+   PGSSLMODE = "require"
+   ```
+
+3. Deploy the app. Streamlit Community Cloud reads the secrets and passes them to the app as environment variables.
+
+The Neon free tier pauses idle databases, so the first load after a quiet period can be slow.
+
+## 10. Limitations
 
 - A satellite fire detection is a thermal anomaly. It is not a confirmed fire or burned area. One fire can produce many detections.
 - The model predicts the intensity class of a satellite detection, not whether an actual wildfire is confirmed.
-- The high-intensity threshold is calculated using the 75th percentile of training-set FRP values.
-- A random train/test split can produce optimistic performance estimates compared with testing on future dates or unseen regions.
-- The available fire dataset covers a short time window: 13 to 17 October 2026.
+- The high-intensity threshold is calculated from the training data's 75th percentile of FRP.
+- The split is random. Fire detections are clustered in space and time, so a random split can give more optimistic results than testing on future dates or unseen regions.
+- The fire data covers only 13 to 17 October 2026. Because of this, `month` has the same value for every row, and its permutation importance is 0. It carries no information in this model.
+- The Random Forest and MLP were tuned differently. The Random Forest used cross-validation on the training set, and the MLP used a separate validation split with early stopping.
 - Tree cover loss is not the same as deforestation. It includes harvest, fire and disease.
 - The fire table has no country column, so fire filters use date and confidence only.
 - The map shows at most 20,000 detections. Times are in UTC.
 - The last day of fire data may be partial.
 - Confidence class is an output of the satellite detection algorithm, not independent ground verification.
 
-## 9. Testing
+## 11. Data sources and attribution
 
-The project has 16 automated tests passing, checked on 16 December 2026.
+- **Fire detections:** NASA FIRMS (Fire Information for Resource Management System), courtesy of NASA EOSDIS.
+- **Tree cover loss:** Global Forest Watch, based on Hansen et al., University of Maryland.
 
-The tests cover:
+Please credit both providers when sharing results.
 
-- Visualization charts
-- Database-unavailable handling
-- ML data preparation
-- Feature engineering and data splitting
-- ML pipeline fitting and prediction
-- Saved model loading
-- Probability prediction
-- Model metrics availability
-
-Run all tests using:
-
-`python -m pytest -v`
-
-## 10. Status
+## 12. Status
 
 | Component | Status |
 | :--- | :--- |
 | Setup and environment | Completed |
-| Database schema and data loading | Completed for available data |
+| Database on Neon: schema and data loading | Completed for available data |
 | Dashboard (six tabs) | Completed |
-| Saved ML model integration | Completed |
-| Model prediction interface | Completed |
-| Automated tests (16) | Passed |
-| Testing report | Completed |
+| Random Forest model and prediction | Completed |
+| MLP model, MLflow tracking and prediction | Completed |
+| Automated tests (22) | Passed |
+| Public deployment | [update after deployment] |
 | 12-month fire data load | Planned |
-| Public deployment | Pending |
 | Final submission pack | In progress |
-
-## 11. Live demo
-
-Not deployed yet.
