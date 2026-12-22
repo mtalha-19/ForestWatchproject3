@@ -18,8 +18,8 @@ def _build_database_url() -> str:
     if not host or not user:
         return ""
     pw = quote_plus(os.getenv("DB_PASSWORD", ""))
-    port = os.getenv("DB_PORT", "6543")
-    name = os.getenv("DB_NAME", "postgres")
+    port = os.getenv("DB_PORT", "5432")
+    name = os.getenv("DB_NAME", "neondb")
     return f"postgresql://{quote_plus(user)}:{pw}@{host}:{port}/{name}?sslmode=require"
 
 

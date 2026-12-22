@@ -15,9 +15,18 @@ CREATE TABLE fire_alerts (
     id SERIAL PRIMARY KEY,
     latitude NUMERIC(10, 6),
     longitude NUMERIC(10, 6),
-    confidence NUMERIC(5, 2),
-    alert_date DATE,
-    CONSTRAINT unique_fire_alert UNIQUE (latitude, longitude, alert_date)
+    bright_ti4 DOUBLE PRECISION,
+    scan DOUBLE PRECISION,
+    track DOUBLE PRECISION,
+    acq_date DATE,
+    acq_time VARCHAR(10),
+    satellite VARCHAR(20),
+    instrument VARCHAR(20),
+    confidence VARCHAR(10),
+    version VARCHAR(20),
+    bright_ti5 DOUBLE PRECISION,
+    frp DOUBLE PRECISION,
+    daynight VARCHAR(5)
 );
 
 CREATE TABLE validation_logs (
@@ -30,6 +39,6 @@ CREATE TABLE validation_logs (
 );
 
 -- Optimization Indexes
-CREATE INDEX IF NOT EXISTS idx_fire_alerts_date ON fire_alerts(alert_date);
+CREATE INDEX IF NOT EXISTS idx_fire_alerts_date ON fire_alerts(acq_date);
 CREATE INDEX IF NOT EXISTS idx_fire_alerts_location ON fire_alerts(latitude, longitude);
 CREATE INDEX IF NOT EXISTS idx_forest_loss_country_year ON forest_loss(country, year);

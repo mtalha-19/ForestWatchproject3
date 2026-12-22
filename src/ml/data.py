@@ -44,6 +44,7 @@ def _conninfo() -> str:
         f"host={os.environ['DB_HOST']} port={os.environ.get('DB_PORT', '5432')} "
         f"dbname={os.environ['DB_NAME']} user={os.environ['DB_USER']} "
         f"password={os.environ['DB_PASSWORD']}"
+        f"password={os.environ['DB_PASSWORD']} sslmode=require"
     )
 
 
